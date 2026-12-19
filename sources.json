@@ -1,0 +1,49 @@
+{
+  "repos": [
+    "acasamit/ultracord",
+    "baihufox3210/noa-midnight-sunbird",
+    "catppuccin/discord",
+    "Comasss/ember",
+    "doggybootsy/bd-rs",
+    "LostMorality/Cindercord",
+    "Ludoonus/BetterPhoenix",
+    "Nanda070/phoecord",
+    "onlyfourhundredthree/FourCord",
+    "PhoenixColors/phoenix-discord",
+    "Plyxen/discord-rice",
+    "refact0r/midnight-discord",
+    "refact0r/system24",
+    "Rusty-Discord/Rusty",
+    "socram03/venix",
+    "Vaporjawn/better-discord-themes",
+    "wont-stream/wont-stream.github.io"
+  ],
+  "files_per_repo": 40,
+  "repo_searches": [
+    "topic:discord-theme",
+    "topic:betterdiscord-theme",
+    "topic:vencord-theme",
+    "topic:discord-phoenix"
+  ],
+  "repos_per_search": 40,
+  "code_searches": [
+    "sunbird filename:.theme.css",
+    "phoenix filename:.theme.css"
+  ],
+  "exclude_repos": [
+    "dotfiles",
+    "nixos",
+    "nix-config",
+    "^Legcord/",
+    "^SpacingBat3/WebCord$",
+    "^Milkshiift/GoofCord$",
+    "^Vendicated/",
+    "discord-resources"
+  ],
+  "exclude_files": [],
+  "exclude_paths": [
+    "(^|/)tests?/",
+    "fixtures?/",
+    "\\.tmpl$"
+  ]
+}

@@ -1,0 +1,481 @@
+"""Builds the Phoenix Themes catalog.
+
+Collects Discord themes from the BetterDiscord store and GitHub, inlines their
+@imports, reads each one with Sunbird's own parser (tools/evaltool), keeps the
+ones that color Discord Phoenix, and writes the site's data:
+
+  <out>/data/themes.json     the catalog the page reads
+  <out>/t/<id>.theme.css     a self-contained palette for each converted theme
+
+Only the Python standard library is used.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import http.client
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+EVALTOOL = ROOT / "tools/evaltool/target/release/evaltool"
+SOURCES = ROOT / "sources.json"
+USER_AGENT = "phoenix-themes-catalog (+https://github.com/NaySurGithub/phoenix-themes)"
+
+BD_THEMES = "https://api.betterdiscord.app/v3/store/themes"
+MAX_BYTES = 3_000_000
+IMPORT_DEPTH = 4
+
+# The tokens that decide whether a theme recolors Phoenix: its surfaces, text,
+# icons and accent. A theme setting most of them changes the whole window.
+CORE_TOKENS = [
+    "background-base-lowest",
+    "background-base-lower",
+    "background-base-low",
+    "background-surface-high",
+    "background-surface-higher",
+    "background-floating",
+    "background-brand",
+    "text-default",
+    "text-muted",
+    "text-strong",
+    "text-link",
+    "icon-default",
+]
+FULL_AT = 10
+PARTIAL_AT = 4
+
+# The tokens the page's preview paints with.
+PREVIEW_TOKENS = CORE_TOKENS + [
+    "background-mod-normal",
+    "background-mod-subtle",
+    "background-modifier-selected",
+    "background-modifier-hover",
+    "channeltextarea-background",
+    "chat-background-default",
+    "border-subtle",
+    "text-brand",
+    "icon-muted",
+    "mention-background",
+    "interactive-text-active",
+    "interactive-text-default",
+]
+
+IMPORT_RE = re.compile(
+    r"""@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?[^;]*;""", re.IGNORECASE
+)
+FONT_HOSTS = ("fonts.googleapis.com", "fonts.bunny.net", "fonts.cdnfonts.com", "use.typekit.net")
+NATIVE_HINT = re.compile(r"\b(phoenix|sunbird)\b", re.IGNORECASE)
+# What only a theme written for Phoenix has: a Sunbird shader, or rules on
+# Phoenix's element IDs (see Sunbird's docs/element-rules.md).
+PHOENIX_ONLY = re.compile(
+    r"@shader\s+background|(?:^|[\s,>{}])#(?:sidebar-nav|user-panels|dm-list)\b",
+    re.MULTILINE,
+)
+# A background picture the theme sets (an empty `url('')` slot doesn't count).
+IMAGE_VAR = re.compile(r"""--[\w-]*(?:background|wallpaper|bg)[\w-]*\s*:\s*url\(\s*['"]?https?://""", re.IGNORECASE)
+
+
+def log(*parts: object) -> None:
+    print(*parts, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------- fetching
+
+
+class Fetcher:
+    def __init__(self, token: str | None) -> None:
+        self.token = token
+        self.cache: dict[str, str | None] = {}
+
+    def get(self, url: str, *, github_api: bool = False) -> str | None:
+        if url in self.cache:
+            return self.cache[url]
+        headers = {"User-Agent": USER_AGENT}
+        if github_api:
+            headers["Accept"] = "application/vnd.github+json"
+            if self.token:
+                headers["Authorization"] = f"Bearer {self.token}"
+        body: str | None = None
+        try:
+            safe_url = urllib.parse.quote(url, safe=":/?&=%#+@,;~!$'()*[]")
+            request = urllib.request.Request(safe_url, headers=headers)
+            with urllib.request.urlopen(request, timeout=25) as response:
+                body = response.read(MAX_BYTES).decode("utf-8", "replace")
+        except (OSError, ValueError, http.client.HTTPException) as err:
+            log(f"  fetch failed: {url} ({err})")
+        self.cache[url] = body
+        return body
+
+    def json(self, url: str, *, github_api: bool = False):
+        body = self.get(url, github_api=github_api)
+        if body is None:
+            return None
+        try:
+            return json.loads(body)
+        except json.JSONDecodeError:
+            return None
+
+
+def flatten(fetcher: Fetcher, css: str, base: str, depth: int = 0) -> tuple[str, int]:
+    """Replaces every https @import with the sheet it names, recursively."""
+    count = 0
+
+    def replace(match: re.Match[str]) -> str:
+        nonlocal count
+        url = urllib.parse.urljoin(base, match.group(1))
+        if not url.startswith("https://"):
+            return match.group(0)
+        if urllib.parse.urlparse(url).hostname in FONT_HOSTS:
+            return ""
+        if depth >= IMPORT_DEPTH:
+            return ""
+        body = fetcher.get(url)
+        if body is None:
+            return ""
+        count += 1
+        inner, inner_count = flatten(fetcher, body, url, depth + 1)
+        count += inner_count
+        return inner
+
+    return IMPORT_RE.sub(replace, css), count
+
+
+# ---------------------------------------------------------------- sources
+
+
+def github_raw(repo: str, branch: str, path: str) -> str:
+    return f"https://raw.githubusercontent.com/{repo}/{branch}/{urllib.parse.quote(path)}"
+
+
+def collect_betterdiscord(fetcher: Fetcher) -> list[dict]:
+    themes = fetcher.json(BD_THEMES) or []
+    out = []
+    for theme in themes:
+        url = theme.get("latest_source_url")
+        if not url:
+            continue
+        author = theme.get("author") or {}
+        out.append(
+            {
+                "origin": "betterdiscord",
+                "url": url,
+                "page": "https://betterdiscord.app/theme/" + urllib.parse.quote(theme["name"]),
+                "name": theme["name"],
+                "author": author.get("display_name") or author.get("github_name"),
+                "description": theme.get("description"),
+                "downloads": theme.get("downloads") or 0,
+                "likes": theme.get("likes") or 0,
+                "tags": theme.get("tags") or [],
+            }
+        )
+    log(f"BetterDiscord store: {len(out)} themes")
+    return out
+
+
+class GitHub:
+    def __init__(self, fetcher: Fetcher) -> None:
+        self.fetcher = fetcher
+        self.repos: dict[str, dict | None] = {}
+
+    def repo(self, name: str) -> dict | None:
+        if name not in self.repos:
+            self.repos[name] = self.fetcher.json(f"https://api.github.com/repos/{name}", github_api=True)
+        return self.repos[name]
+
+    def theme_files(self, name: str, limit: int) -> list[str]:
+        repo = self.repo(name)
+        if not repo:
+            return []
+        tree = self.fetcher.json(
+            f"https://api.github.com/repos/{name}/git/trees/{repo['default_branch']}?recursive=1",
+            github_api=True,
+        )
+        paths = [
+            item["path"]
+            for item in (tree or {}).get("tree", [])
+            if item.get("type") == "blob" and item["path"].lower().endswith(".theme.css")
+        ]
+        # Phoenix builds first, then the shallowest files, which are the main themes.
+        paths.sort(key=lambda p: (not NATIVE_HINT.search(p), p.count("/"), len(p)))
+        return paths[:limit]
+
+    def search_repos(self, query: str, limit: int) -> list[str]:
+        url = "https://api.github.com/search/repositories?" + urllib.parse.urlencode(
+            {"q": query, "sort": "stars", "per_page": min(limit, 100)}
+        )
+        data = self.fetcher.json(url, github_api=True) or {}
+        return [item["full_name"] for item in data.get("items", [])][:limit]
+
+    def search_code(self, query: str) -> list[tuple[str, str]]:
+        url = "https://api.github.com/search/code?" + urllib.parse.urlencode({"q": query, "per_page": 100})
+        data = self.fetcher.json(url, github_api=True) or {}
+        return [(item["repository"]["full_name"], item["path"]) for item in data.get("items", [])]
+
+
+def collect_github(fetcher: Fetcher, sources: dict) -> list[dict]:
+    gh = GitHub(fetcher)
+    excluded = [re.compile(p, re.IGNORECASE) for p in sources.get("exclude_repos", [])]
+    excluded_paths = [re.compile(p, re.IGNORECASE) for p in sources.get("exclude_paths", [])]
+    wanted: dict[tuple[str, str], None] = {}
+
+    def allowed(repo: str) -> bool:
+        return not any(p.search(repo) for p in excluded)
+
+    for repo in sources.get("repos", []):
+        for path in gh.theme_files(repo, sources.get("files_per_repo", 40)):
+            wanted[(repo, path)] = None
+    for query in sources.get("repo_searches", []):
+        for repo in gh.search_repos(query, sources.get("repos_per_search", 40)):
+            if allowed(repo):
+                for path in gh.theme_files(repo, 2):
+                    wanted[(repo, path)] = None
+    for query in sources.get("code_searches", []):
+        for repo, path in gh.search_code(query):
+            if allowed(repo) and path.lower().endswith(".theme.css"):
+                wanted[(repo, path)] = None
+
+    out = []
+    for repo_name, path in wanted:
+        if any(p.search(path) for p in excluded_paths):
+            continue
+        repo = gh.repo(repo_name)
+        if not repo or repo.get("archived") or repo.get("fork"):
+            continue
+        out.append(
+            {
+                "origin": "github",
+                "url": github_raw(repo_name, repo["default_branch"], path),
+                "page": f"https://github.com/{repo_name}/blob/{repo['default_branch']}/{urllib.parse.quote(path)}",
+                "repo": repo_name,
+                "path": path,
+                "author": repo["owner"]["login"],
+                "stars": repo.get("stargazers_count") or 0,
+                "license": (repo.get("license") or {}).get("spdx_id"),
+            }
+        )
+    log(f"GitHub: {len(out)} theme files")
+    return out
+
+
+def source_key(url: str) -> str:
+    """Names a file by repository and path, whatever commit or branch a link pins."""
+    match = re.match(r"https://raw\.githubusercontent\.com/([^/]+/[^/]+)/[^/]+/(.+)", url)
+    if match:
+        return f"{match.group(1).lower()}/{urllib.parse.unquote(match.group(2)).lower()}"
+    return url
+
+
+# ---------------------------------------------------------------- evaluation
+
+
+def evaluate(paths: list[Path]) -> dict[str, dict]:
+    results: dict[str, dict] = {}
+    for start in range(0, len(paths), 200):
+        batch = [str(p) for p in paths[start : start + 200]]
+        run = subprocess.run([str(EVALTOOL), *batch], capture_output=True, text=True, check=True)
+        for line in run.stdout.splitlines():
+            data = json.loads(line)
+            results[data["file"]] = data
+    return results
+
+
+def coverage(tokens: dict[str, str]) -> int:
+    return sum(1 for name in CORE_TOKENS if name in tokens)
+
+
+def slugify(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return slug[:60] or "theme"
+
+
+def header_text(value: str | None) -> str:
+    return re.sub(r"\s+", " ", (value or "").replace("*/", "")).strip()
+
+
+def palette_css(entry: dict, modes: dict[str, dict[str, str]]) -> str:
+    """A self-contained .theme.css holding only the colors the theme resolves to."""
+    lines = [
+        "/**",
+        f" * @name {header_text(entry['name'])}",
+        f" * @author {header_text(entry['author'])}",
+        f" * @description {header_text(entry.get('description')) or 'A Discord theme'}"
+        " (colors converted for Discord Phoenix by Phoenix Themes)",
+        f" * @source {entry['page']}",
+        " */",
+        "",
+    ]
+    for mode in ("dark", "light"):
+        tokens = modes.get(mode) or {}
+        if not tokens:
+            continue
+        lines.append(f".theme-{mode} {{")
+        lines.extend(f"  --{name}: {value};" for name, value in sorted(tokens.items()))
+        lines.append("}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- main
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", default=str(ROOT / "site"), help="the site directory to write into")
+    parser.add_argument("--base-url", default="https://naysurgithub.github.io/phoenix-themes/")
+    args = parser.parse_args()
+
+    if not EVALTOOL.exists():
+        sys.exit(f"Build the evaluator first: cargo build --release --manifest-path {EVALTOOL.parents[2]}/Cargo.toml")
+
+    out = Path(args.out)
+    base_url = args.base_url.rstrip("/") + "/"
+    sources = json.loads(SOURCES.read_text())
+    fetcher = Fetcher(os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
+
+    candidates = collect_betterdiscord(fetcher) + collect_github(fetcher, sources)
+    blocked = {source_key(u) for u in sources.get("exclude_files", [])}
+    seen: dict[str, dict] = {}
+    for item in candidates:
+        key = source_key(item["url"])
+        if key in blocked:
+            continue
+        if key in seen:
+            # The store entry and the repository file are one theme: keep both counts.
+            seen[key].setdefault("stars", item.get("stars"))
+            seen[key].setdefault("downloads", item.get("downloads"))
+            continue
+        seen[key] = item
+    items = list(seen.values())
+    log(f"{len(items)} distinct theme files")
+
+    work = Path(tempfile.mkdtemp(prefix="phoenix-themes-"))
+
+    def prepare(index_item: tuple[int, dict]) -> tuple[dict, Path] | None:
+        index, item = index_item
+        raw = fetcher.get(item["url"])
+        if raw is None:
+            return None
+        flat, imports = flatten(fetcher, raw, item["url"])
+        path = work / f"{index:04d}.css"
+        path.write_text(flat)
+        item["imports"] = imports
+        item["native"] = bool(
+            NATIVE_HINT.search(item.get("path", ""))
+            or PHOENIX_ONLY.search(flat)
+            or (NATIVE_HINT.search(raw[:4000]) and "@import" not in raw)
+        )
+        item["flat"] = path
+        item["background_image"] = bool(IMAGE_VAR.search(flat))
+        return item, path
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        prepared = [p for p in pool.map(prepare, enumerate(items)) if p]
+    results = evaluate([path for _, path in prepared])
+
+    entries: list[dict] = []
+    ids: set[str] = set()
+    palettes = out / "t"
+    palettes.mkdir(parents=True, exist_ok=True)
+    for stale in palettes.glob("*.theme.css"):
+        stale.unlink()
+
+    for item, path in prepared:
+        result = results.get(str(path))
+        if not result or "error" in result:
+            continue
+        modes = result["modes"]
+        scores = {mode: coverage(modes.get(mode) or {}) for mode in ("dark", "light")}
+        best = max(scores.values())
+        if best < PARTIAL_AT:
+            continue
+        name = result.get("name") or item.get("name") or Path(item.get("path", "theme")).name.split(".")[0]
+        author = item.get("author") or result.get("author") or "unknown"
+        if item["origin"] == "betterdiscord":
+            name = item["name"]
+        entry_id = slugify(f"{name}-{author}")
+        while entry_id in ids:
+            entry_id += "-x"
+        ids.add(entry_id)
+
+        entry = {
+            "id": entry_id,
+            "name": name,
+            "author": author,
+            "description": item.get("description") or result.get("description"),
+            "origin": item["origin"],
+            "page": item["page"],
+            "native": item["native"],
+            "grade": "full" if best >= FULL_AT else "partial",
+            "coverage": scores,
+            "core": len(CORE_TOKENS),
+            "modes": [m for m in ("dark", "light") if scores[m] >= PARTIAL_AT],
+            "downloads": item.get("downloads") or 0,
+            "stars": item.get("stars") or 0,
+            "tags": item.get("tags") or [],
+            "license": item.get("license"),
+            "imports": item.get("imports", 0),
+            "background_image": item["background_image"],
+            "shader": result.get("has_shader", False),
+            "preview": {
+                mode: {k: v for k, v in (modes.get(mode) or {}).items() if k in PREVIEW_TOKENS}
+                for mode in ("dark", "light")
+            },
+        }
+        if item["native"] and not item.get("imports"):
+            # Made for Phoenix: link the author's own file so its element rules and updates stay theirs.
+            entry["install"] = item["url"]
+        else:
+            file_name = f"{entry_id}.theme.css"
+            if item["native"]:
+                # Made for Phoenix but split over @imports, which Sunbird doesn't follow:
+                # serve the whole theme in one file, shader and element rules included.
+                note = f"/* {header_text(entry['name'])} by {header_text(author)}, from {entry['page']}, with its @imports inlined by Phoenix Themes. */\n"
+                (palettes / file_name).write_text(note + item["flat"].read_text())
+            else:
+                (palettes / file_name).write_text(palette_css(entry, modes))
+            entry["install"] = f"{base_url}t/{file_name}"
+            entry["download"] = f"t/{file_name}"
+        entries.append(entry)
+
+    # Copies of one theme (forks re-uploaded, the same file in two repositories)
+    # share a name and colors: keep the most popular.
+    def popularity(entry: dict) -> int:
+        return entry["downloads"] + entry["stars"] * 400
+
+    unique: dict[tuple[str, str], dict] = {}
+    for entry in entries:
+        key = (slugify(entry["name"]), json.dumps(entry["preview"], sort_keys=True))
+        kept = unique.get(key)
+        if kept is None or (entry["native"], popularity(entry)) > (kept["native"], popularity(kept)):
+            unique[key] = entry
+    for entry in entries:
+        if entry not in unique.values() and entry.get("download"):
+            (out / entry["download"]).unlink(missing_ok=True)
+    entries = list(unique.values())
+
+    entries.sort(key=lambda e: (not e["native"], e["grade"] != "full", -popularity(e)))
+    data = {
+        "generated": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
+        "sunbird_parser": "sunbird-tools/sunbird@671c04f",
+        "checked": len(prepared),
+        "themes": entries,
+    }
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "data/themes.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    full = sum(e["grade"] == "full" for e in entries)
+    native = sum(e["native"] for e in entries)
+    log(f"checked {len(prepared)}, listed {len(entries)} ({full} full palettes, {native} made for Phoenix)")
+
+
+if __name__ == "__main__":
+    main()

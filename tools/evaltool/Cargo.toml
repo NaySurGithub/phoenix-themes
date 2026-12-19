@@ -1,0 +1,13 @@
+[package]
+name = "evaltool"
+version = "0.1.0"
+edition = "2024"
+license = "EUPL-1.2"
+publish = false
+
+[dependencies]
+# Sunbird's own theme parser, pinned so a build reads themes the way that Sunbird release does.
+phoenix-themes = { git = "https://github.com/sunbird-tools/sunbird", rev = "671c04f22d7e088d0c0765b7223543aa19e35d2d" }
+serde_json = "1"
+
+[workspace]

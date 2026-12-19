@@ -1,0 +1,5 @@
+tools/evaltool/target/
+site/data/
+site/t/
+__pycache__/
+.DS_Store

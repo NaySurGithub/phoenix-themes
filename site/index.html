@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phoenix Themes</title>
+  <meta name="description" content="Discord themes that work in Discord Phoenix with Sunbird. Every theme is read with Sunbird's own theme parser and previewed in Phoenix's colors.">
+  <meta property="og:title" content="Phoenix Themes">
+  <meta property="og:description" content="Discord themes that work in Discord Phoenix, previewed and ready to install in Sunbird.">
+  <meta name="theme-color" content="#14110f">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3c1.2 4.3 5.6 6.4 6.8 11 .7 2.6.1 5-1.3 6.7.3-2.2-.6-4-2.1-5 .2 3-1.6 5.3-3.4 6.4.6-1.7.3-3.6-1.1-4.9-.9 2.4-3.6 3.4-3.6 6.5 0 1.4.5 2.7 1.4 3.6C8.3 26.6 5.7 23.4 5.7 19.4c0-4.6 3.3-6.6 4.6-9.9.6 1.6.4 3.1-.3 4.6C13.6 12 15.9 8.2 16 3Z"/></svg>
+        <span>Phoenix Themes</span>
+      </div>
+      <h1>Discord themes for <em>Phoenix</em>.</h1>
+      <p class="lede">Every theme here is read with Sunbird's own theme parser, so the preview shows the colors Discord Phoenix will really get. Themes made for Phoenix come first; classic BetterDiscord and Vencord themes are converted to the colors Phoenix understands.</p>
+      <p class="stats" id="stats">Loading themes…</p>
+      <ol class="steps">
+        <li><b>Install Sunbird</b> from <a href="https://sunbird.tools/" rel="noopener">sunbird.tools</a>.</li>
+        <li><b>Copy a theme's link</b> below.</li>
+        <li>In Discord, open <b>Settings → Sunbird → Themes</b>, click <b>Install from URL</b> and paste it.</li>
+      </ol>
+    </div>
+  </header>
+
+  <div class="toolbar" role="search">
+    <div class="wrap toolbar-row">
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 4 11.6l4.4 4.4 1.4-1.4-4.4-4.4A6.5 6.5 0 0 0 10.5 4Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z"/></svg>
+        <input id="q" type="search" placeholder="Search themes or authors" autocomplete="off" aria-label="Search themes or authors">
+      </label>
+      <div class="seg" role="radiogroup" aria-label="Which themes">
+        <button type="button" role="radio" data-kind="all" aria-checked="true">All</button>
+        <button type="button" role="radio" data-kind="native" aria-checked="false">Made for Phoenix</button>
+        <button type="button" role="radio" data-kind="converted" aria-checked="false">Converted</button>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Preview mode">
+        <button type="button" role="radio" data-mode="dark" aria-checked="true">Dark</button>
+        <button type="button" role="radio" data-mode="light" aria-checked="false">Light</button>
+      </div>
+      <label class="check"><input id="full" type="checkbox"> Full palette only</label>
+      <select id="sort" aria-label="Sort themes">
+        <option value="popular">Most popular</option>
+        <option value="name">Name</option>
+        <option value="coverage">Most colors</option>
+      </select>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <p class="count" id="count" aria-live="polite"></p>
+    <div class="grid" id="grid"></div>
+    <p class="empty" id="empty" hidden>No theme matches. Try another search or filter.</p>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Themes belong to their authors. Themes made for Phoenix are linked from their own repositories; converted themes are reduced to the colors they set, credit their author and link to the original. If you made a theme and want it changed or removed, <a href="https://github.com/NaySurGithub/phoenix-themes/issues">open an issue</a>.</p>
+    <p>Rebuilt every day from the <a href="https://betterdiscord.app/themes" rel="noopener">BetterDiscord store</a> and GitHub, read with <a href="https://github.com/sunbird-tools/sunbird" rel="noopener">Sunbird</a>'s theme parser. Previews are drawings of Phoenix's layout, not screenshots. Not affiliated with Discord or Sunbird. <a href="https://github.com/NaySurGithub/phoenix-themes">Source</a>.</p>
+    <p class="updated" id="updated"></p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
