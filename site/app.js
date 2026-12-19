@@ -18,6 +18,8 @@ const DEFAULTS = {
     "background-modifier-selected": "#ffffff14",
     "mention-background": "#f0b2321a",
     "border-subtle": "#ffffff12",
+    "status-danger": "#f23f43",
+    "background-mod-strong": "#ffffff1f",
   },
   light: {
     "background-base-lowest": "#e3e5e8",
@@ -35,6 +37,8 @@ const DEFAULTS = {
     "background-modifier-selected": "#0000000f",
     "mention-background": "#f0b23226",
     "border-subtle": "#00000014",
+    "status-danger": "#da373c",
+    "background-mod-strong": "#0000001f",
   },
 };
 
@@ -69,38 +73,78 @@ function previewStyle(theme, mode) {
     icon: pick(tokens, d, "icon-default", "icon-muted"),
     selected: pick(tokens, d, "background-modifier-selected", "background-mod-normal"),
     mention: pick(tokens, d, "mention-background"),
+    "mention-fg": pick(tokens, d, "mention-foreground", "text-brand", "background-brand"),
     border: pick(tokens, d, "border-subtle", "background-mod-subtle"),
+    channel: pick(tokens, d, "channels-default", "interactive-text-default", "text-muted"),
+    placeholder: pick(tokens, d, "input-placeholder-text-default", "text-muted"),
+    header: pick(tokens, d, "header-primary", "text-strong"),
+    danger: pick(tokens, d, "status-danger"),
+    hover: pick(tokens, d, "background-mod-strong", "background-modifier-hover", "background-mod-normal"),
   };
   return Object.entries(vars)
     .map(([k, v]) => `--${k}:${/^#[0-9a-f]{3,8}$/i.test(v) ? v : "transparent"}`)
     .join(";");
 }
 
+// A drawing of Phoenix's window at 1000×620, scaled to fit. Every color
+// comes from the theme; names, avatars and servers are made up.
+const ic = (name, cls = "") => `<svg class="ic ${cls}"><use href="#i-${name}"/></svg>`;
+const av = (letter, color) => `<span class="av" style="--c:${color}">${letter}</span>`;
 const PREVIEW = `
-  <div class="pv-rail"><i></i><i></i><i></i><i></i><i></i></div>
-  <div class="pv-side">
-    <div class="pv-head"><b></b></div>
-    <div class="pv-ch"><s style="width:52%"></s></div>
-    <div class="pv-ch sel"><s style="width:40%"></s></div>
-    <div class="pv-ch"><s style="width:60%"></s></div>
-    <div class="pv-ch"><s style="width:34%"></s></div>
-    <div class="pv-ch"><s style="width:48%"></s></div>
-    <div class="pv-user"><i></i><s></s></div>
-  </div>
-  <div class="pv-chat">
-    <div class="pv-head"><b></b></div>
-    <div class="pv-msgs">
-      <div class="pv-msg"><i></i><b></b><s></s><s></s></div>
-      <div class="pv-msg mention"><i></i><b></b><s></s><a></a></div>
-      <div class="pv-msg"><i></i><b></b><s></s><s></s></div>
+<div class="d-title">
+  <span class="d-lights"><i></i><i></i><i></i></span>
+  <span class="d-arrows">${ic("back")}${ic("fwd")}</span>
+  <span class="d-tt"><b>PT</b>Phoenix Themes</span>
+  <span class="d-tr">${ic("inbox")}${ic("help")}</span>
+</div>
+<div class="d-main">
+  <nav class="d-rail">
+    <span class="srv home">${ic("chat")}<em>12</em></span>
+    <hr>
+    <span class="srv" style="--c:#e8572a">PT</span>
+    <span class="srv sel" style="--c:#3f6ad8">GD</span>
+    <span class="srv" style="--c:#2f9e6b">AR<em>3</em></span>
+    <span class="srv" style="--c:#9b59b6">LO</span>
+    <span class="srv" style="--c:#d4a017">MC</span>
+    <span class="srv add">${ic("plus")}</span>
+  </nav>
+  <aside class="d-side">
+    <header>Phoenix Themes ${ic("down", "sm")}</header>
+    <div class="d-chs">
+      <div class="ch">${ic("cal")}Events</div>
+      <hr>
+      <div class="ch">${ic("hash")}welcome</div>
+      <div class="ch sel">${ic("hash")}general</div>
+      <div class="ch unread">${ic("hash")}themes</div>
+      <div class="ch">${ic("hash")}showcase</div>
+      <div class="ch">${ic("voice")}Lounge</div>
     </div>
-    <div class="pv-input"><s></s></div>
-  </div>
-  <div class="pv-members"><s></s>
-    <div class="pv-mem"><i></i><s></s></div>
-    <div class="pv-mem"><i></i><s></s></div>
-    <div class="pv-mem"><i></i><s></s></div>
-  </div>`;
+    <footer class="d-user">
+      ${av("Y", "#e8572a")}<span class="u"><b>you</b><small>Online</small></span>
+      <span class="d-tools">${ic("mic")}${ic("head")}${ic("gear")}</span>
+    </footer>
+  </aside>
+  <section class="d-chat">
+    <header>${ic("hash")}<b>general</b><span class="d-hi">${ic("thread")}${ic("bell")}${ic("pin")}${ic("people")}</span><span class="d-search">Search Phoenix Themes ${ic("search", "sm")}</span></header>
+    <div class="d-msgs">
+      <div class="msg">${av("M", "#2f9e6b")}<div><p class="h"><b style="color:#43b581">mira</b><time>Yesterday at 8:35 PM</time></p><p>has anyone tried the new themes on Phoenix?</p><p>the native client is so much faster</p></div></div>
+      <div class="msg mention"><span class="reply"><i></i>${av("M", "#2f9e6b")}<b style="color:#43b581">mira</b> has anyone tried the new themes on Phoenix?</span>${av("K", "#3f6ad8")}<div><p class="h"><b>kai</b><time>Yesterday at 8:36 PM</time></p><p><span class="at">@you</span> this one looks great in dark mode</p></div></div>
+      <div class="msg">${av("Y", "#e8572a")}<div><p class="h"><b class="me">you</b><time>Yesterday at 8:38 PM</time></p><p>installing it now, the link is <a>naysurgithub.github.io/phoenix-themes</a></p></div></div>
+      <div class="d-new"><span>December 19, 2026</span><em>NEW</em></div>
+      <div class="msg">${av("L", "#9b59b6")}<div><p class="h"><b style="color:#f0b232">lou</b><time>12:37 AM</time></p><p>the shader ones are wild 🔥</p></div></div>
+    </div>
+    <div class="d-input">${ic("plus")}<span>Message #general</span><span class="d-ii">${ic("gift")}${ic("gif")}${ic("smile")}</span></div>
+  </section>
+  <aside class="d-members">
+    <h6>Online — 3</h6>
+    <div class="mem">${av("M", "#2f9e6b")}<b style="color:#43b581">mira</b></div>
+    <div class="mem">${av("K", "#3f6ad8")}<span><b>kai</b><small>Playing a game</small></span></div>
+    <div class="mem">${av("Y", "#e8572a")}<b>you</b></div>
+    <h6>Offline — 2</h6>
+    <div class="mem off">${av("L", "#9b59b6")}<b>lou</b></div>
+    <div class="mem off">${av("S", "#d4a017")}<b>sam</b></div>
+  </aside>
+</div>`;
 
 function el(tag, attrs = {}, text) {
   const node = document.createElement(tag);
@@ -113,8 +157,11 @@ function card(theme) {
   const mode = theme.modes.includes(state.mode) ? state.mode : theme.modes[0];
   const root = el("article", { class: "card" });
 
-  const pv = el("div", { class: "pv", role: "img", "aria-label": `${theme.name} in Phoenix, ${mode} mode`, style: previewStyle(theme, mode) });
-  pv.innerHTML = PREVIEW;
+  const pv = el("button", { class: "pv", type: "button", "aria-label": `Open a larger preview of ${theme.name} in Phoenix, ${mode} mode` });
+  const drawing = el("div", { class: "pvx", style: previewStyle(theme, mode), "aria-hidden": "true" });
+  drawing.innerHTML = PREVIEW;
+  pv.append(drawing);
+  pv.addEventListener("click", () => openPreview(theme, mode));
   root.append(pv);
 
   const body = el("div", { class: "card-body" });
@@ -127,8 +174,16 @@ function card(theme) {
       ? el("span", { class: "badge full" }, "Full palette")
       : el("span", { class: "badge", title: "Recolors part of the window; the rest keeps Phoenix's colors" }, `Partial · ${Math.max(theme.coverage.dark, theme.coverage.light)}/${theme.core} key colors`)
   );
+  if (theme.adapted) {
+    badges.append(el("span", {
+      class: "badge note",
+      title: theme.adapted.generated_backgrounds
+        ? `This ${theme.adapted.family}-style theme shows a picture behind Discord. Its colors are kept, and matching backgrounds were generated for Phoenix.`
+        : `This ${theme.adapted.family}-style theme uses its own color names; they were matched to Phoenix's.`,
+    }, theme.adapted.generated_backgrounds ? "Adapted · backgrounds generated" : "Adapted"));
+  }
   if (theme.modes.length === 1) badges.append(el("span", { class: "badge" }, `${theme.modes[0] === "dark" ? "Dark" : "Light"} only`));
-  if (theme.background_image && !theme.native) badges.append(el("span", { class: "badge note", title: "Phoenix themes can't show pictures, so only the colors come across" }, "No background image"));
+  if (theme.background_image && !theme.native && !(theme.adapted && theme.adapted.generated_backgrounds)) badges.append(el("span", { class: "badge note", title: "Phoenix themes can't show pictures, so only the colors come across" }, "No background image"));
   body.append(badges);
 
   if (theme.description) body.append(el("p", { class: "desc" }, theme.description));
@@ -189,10 +244,40 @@ function render() {
   };
   list = list.slice().sort(sorters[state.sort]);
 
-  const grid = $("grid");
-  grid.replaceChildren(...list.map(card));
+  state.list = list;
+  state.shown = 0;
+  $("grid").replaceChildren();
+  showMore();
   $("count").textContent = `${list.length} ${list.length === 1 ? "theme" : "themes"}`;
   $("empty").hidden = list.length > 0;
+}
+
+// Cards are added a page at a time as the visitor scrolls.
+const PAGE = 36;
+function showMore() {
+  const next = state.list.slice(state.shown, state.shown + PAGE);
+  state.shown += next.length;
+  $("grid").append(...next.map(card));
+  $("more").hidden = state.shown >= state.list.length;
+  fitPreviews();
+}
+
+// The drawing is laid out at 1000px wide; each preview scales it to its own width.
+function fitPreviews(root = document) {
+  const first = root.querySelector(".pv");
+  if (first) document.documentElement.style.setProperty("--pv-scale", String(first.clientWidth / 1000));
+}
+
+function openPreview(theme, mode) {
+  const dialog = $("viewer");
+  const drawing = el("div", { class: "pvx", style: previewStyle(theme, mode) });
+  drawing.innerHTML = PREVIEW;
+  $("viewer-frame").replaceChildren(drawing);
+  $("viewer-title").textContent = `${theme.name} · ${mode === "dark" ? "Dark" : "Light"}`;
+  $("viewer-copy").onclick = () => copyLink(theme);
+  dialog.showModal();
+  const frame = $("viewer-frame");
+  frame.style.setProperty("--pv-scale", String(frame.clientWidth / 1000));
 }
 
 function bindSegment(attr, key) {
@@ -222,6 +307,13 @@ async function main() {
   bindSegment("kind", "kind");
   bindSegment("mode", "mode");
   $("full").addEventListener("change", (e) => { state.full = e.target.checked; render(); });
+  new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting) && state.list && state.shown < state.list.length) showMore();
+  }, { rootMargin: "800px" }).observe($("more"));
+  $("more").addEventListener("click", showMore);
+  new ResizeObserver(() => fitPreviews()).observe($("grid"));
+  $("viewer-close").addEventListener("click", () => $("viewer").close());
+  $("viewer").addEventListener("click", (e) => { if (e.target === $("viewer")) $("viewer").close(); });
   $("sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
   let timer;
   $("q").addEventListener("input", (e) => {

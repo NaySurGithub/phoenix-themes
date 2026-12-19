@@ -16,10 +16,11 @@ Phoenix has no web page inside, so a classic Discord theme can't restyle it. Pho
 
 Every day, a GitHub Actions run:
 
-1. collects themes from the BetterDiscord store and from GitHub (theme topics, and repositories with themes made for Phoenix, listed in [`sources.json`](sources.json));
+1. collects themes from the BetterDiscord store and from GitHub (every repository under the theme topics, and repositories with themes made for Phoenix, listed in [`sources.json`](sources.json)), including Vencord themes kept as plain `.css` files when they carry a theme header;
 2. follows each theme's `@import`s into one stylesheet;
 3. reads it with **Sunbird's own theme parser** ([`tools/evaltool`](tools/evaltool), pinned to a Sunbird commit), which gives the colors the theme sets in dark and light mode;
 4. keeps the themes that set at least 4 of 12 key colors (backgrounds, text, icons, accent), and marks those that set 10 or more as a full palette;
+   themes written with their own color names (ClearVision's `--main-color`, DiscordRecolor's `--accentcolor`, Neutron's `--themecolor1`…) are adapted by [`scripts/adapt.py`](scripts/adapt.py), which maps those colors to Sunbird's palette aliases and, for themes that showed a picture instead of solid backgrounds, generates backgrounds tinted with the theme's accent; the site marks these as *Adapted*;
 5. writes the catalog and, for converted themes, a small `.theme.css` holding only the colors they resolve to.
 
 Themes made for Phoenix are linked from their author's repository, so they keep their own layout rules and updates. Converted themes only carry colors: layout changes and background pictures don't translate to Phoenix.

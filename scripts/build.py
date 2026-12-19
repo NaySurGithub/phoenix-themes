@@ -29,6 +29,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from adapt import adapt  # noqa: E402
 EVALTOOL = ROOT / "tools/evaltool/target/release/evaltool"
 SOURCES = ROOT / "sources.json"
 USER_AGENT = "phoenix-themes-catalog (+https://github.com/NaySurGithub/phoenix-themes)"
@@ -70,7 +72,19 @@ PREVIEW_TOKENS = CORE_TOKENS + [
     "mention-background",
     "interactive-text-active",
     "interactive-text-default",
+    "channels-default",
+    "mention-foreground",
+    "input-placeholder-text-default",
+    "status-danger",
+    "background-mod-strong",
+    "header-primary",
+    "header-secondary",
 ]
+
+# Plain stylesheets that may be themes: shallow, not partials, builds or dependencies.
+PLAIN_CSS = re.compile(r"^(?:[^/]+/)?[^/_][^/]*(?<!\.theme)(?<!\.min)\.css$", re.IGNORECASE)
+PLAIN_CSS_SKIP = re.compile(r"(^|/)(node_modules|docs?|examples?|tests?|website|site|assets|public|dist|build)/", re.IGNORECASE)
+THEME_HEADER = re.compile(r"/\*\*?[\s\S]{0,1500}?@name\s+\S", re.IGNORECASE)
 
 IMPORT_RE = re.compile(
     r"""@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?[^;]*;""", re.IGNORECASE
@@ -219,17 +233,17 @@ class GitHub:
             self.repos[name] = self.fetcher.json(f"https://api.github.com/repos/{name}", github_api=True)
         return self.repos[name]
 
-    def theme_files(self, name: str, limit: int) -> list[str]:
+    def theme_files(self, name: str, limit: int, plain_css: bool = False) -> list[str]:
         repo = self.repo(name)
         if not repo or repo.get("fork") or repo.get("archived"):
             return []
         cached = self.cache.get(name)
-        if cached and cached.get("pushed_at") == repo.get("pushed_at"):
+        if cached and cached.get("pushed_at") == repo.get("pushed_at") and "css" in cached:
             self.reused += 1
-            paths = cached["paths"]
+            paths, plain = cached["paths"], cached["css"]
         elif self.limited:
             # Out of API calls: use what an earlier run saw, the rest waits for tomorrow.
-            paths = cached["paths"] if cached else []
+            paths, plain = (cached["paths"], cached.get("css", [])) if cached else ([], [])
         else:
             url = f"https://api.github.com/repos/{name}/git/trees/{urllib.parse.quote(repo['default_branch'])}?recursive=1"
             tree = self.fetcher.json(url, github_api=True)
@@ -239,12 +253,13 @@ class GitHub:
                     log("  GitHub API limit reached; uncached repositories wait for the next run")
                 return cached["paths"] if cached else []
             self.listed += 1
-            paths = [
-                item["path"]
-                for item in tree.get("tree", [])
-                if item.get("type") == "blob" and item["path"].lower().endswith(".theme.css")
-            ]
-            self.cache[name] = {"pushed_at": repo.get("pushed_at"), "paths": paths}
+            blobs = [item["path"] for item in tree.get("tree", []) if item.get("type") == "blob"]
+            paths = [p for p in blobs if p.lower().endswith(".theme.css")]
+            plain = [p for p in blobs if PLAIN_CSS.search(p) and not PLAIN_CSS_SKIP.search(p)]
+            self.cache[name] = {"pushed_at": repo.get("pushed_at"), "paths": paths, "css": plain}
+        if not paths and plain_css:
+            # Vencord themes are often plain .css files; the build keeps the ones with a theme header.
+            return sorted(plain, key=lambda p: (p.count("/"), len(p)))[:3]
         # Phoenix builds first, then the shallowest files, which are the main themes.
         return sorted(paths, key=lambda p: (not NATIVE_HINT.search(p), p.count("/"), len(p)))[:limit]
 
@@ -301,7 +316,7 @@ def collect_github(fetcher: Fetcher, sources: dict, cache_path: Path | None) -> 
                 found[repo] = None
     # Most starred first, so an API limit leaves out the least known repositories.
     for repo in sorted(found, key=lambda r: -((gh.repos.get(r) or {}).get("stargazers_count") or 0)):
-        for path in gh.theme_files(repo, sources.get("files_per_found_repo", 10)):
+        for path in gh.theme_files(repo, sources.get("files_per_found_repo", 10), plain_css=True):
             wanted[(repo, path)] = None
 
     for query in sources.get("code_searches", []):
@@ -378,7 +393,8 @@ def palette_css(entry: dict, modes: dict[str, dict[str, str]]) -> str:
         f" * @name {header_text(entry['name'])}",
         f" * @author {header_text(entry['author'])}",
         f" * @description {header_text(entry.get('description')) or 'A Discord theme'}"
-        " (colors converted for Discord Phoenix by Phoenix Themes)",
+        + (" (colors adapted" if entry.get("adapted") else " (colors converted")
+        + " for Discord Phoenix by Phoenix Themes)",
         f" * @source {entry['page']}",
         " */",
         "",
@@ -401,6 +417,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default=str(ROOT / "site"), help="the site directory to write into")
     parser.add_argument("--base-url", default="https://naysurgithub.github.io/phoenix-themes/")
+    parser.add_argument("--work", help="keep the inlined themes and the list of rejected ones in this directory")
     parser.add_argument("--cache", default=str(ROOT / ".cache/github.json"), help="where to keep the repository file lists between runs")
     args = parser.parse_args()
 
@@ -428,13 +445,17 @@ def main() -> None:
     items = list(seen.values())
     log(f"{len(items)} distinct theme files")
 
-    work = Path(tempfile.mkdtemp(prefix="phoenix-themes-"))
+    work = Path(args.work) if args.work else Path(tempfile.mkdtemp(prefix="phoenix-themes-"))
+    work.mkdir(parents=True, exist_ok=True)
+    rejected: list[dict] = []
 
     def prepare(index_item: tuple[int, dict]) -> tuple[dict, Path] | None:
         index, item = index_item
         raw = fetcher.get(item["url"])
         if raw is None:
             return None
+        if not item["url"].lower().endswith(".theme.css") and item["origin"] == "github" and not THEME_HEADER.search(raw[:3000]):
+            return None  # a stylesheet, not a theme
         flat, imports = flatten(fetcher, raw, item["url"])
         path = work / f"{index:04d}.css"
         path.write_text(flat)
@@ -459,15 +480,38 @@ def main() -> None:
     for stale in palettes.glob("*.theme.css"):
         stale.unlink()
 
-    for item, path in prepared:
-        result = results.get(str(path))
+    retry: list[tuple[dict, Path, str, bool, Path, dict]] = []
+
+    def add_entry(
+        item: dict,
+        path: Path,
+        result: dict | None,
+        adapted: tuple[str, bool] | None = None,
+        original: tuple[Path, dict] | None = None,
+    ) -> None:
         if not result or "error" in result:
-            continue
+            return
         modes = result["modes"]
         scores = {mode: coverage(modes.get(mode) or {}) for mode in ("dark", "light")}
         best = max(scores.values())
+        if adapted is None and original is None and best < FULL_AT and not item["native"]:
+            # Its own color variables may belong to a family we can read.
+            found = adapt(modes.get("dark") or modes.get("light") or {})
+            if found:
+                css, family, generated = found
+                adapted_path = path.with_suffix(".adapted.css")
+                adapted_path.write_text(path.read_text() + css)
+                retry.append((item, adapted_path, family, generated, path, result))
+                return
+        if adapted is not None and original is not None:
+            original_best = max(coverage(m or {}) for m in original[1]["modes"].values())
+            if best <= original_best:
+                # Adapting didn't add colors: list the theme as it is.
+                add_entry(item, original[0], original[1], None, original)
+                return
         if best < PARTIAL_AT:
-            continue
+            rejected.append({"file": str(path), "url": item["url"], "score": best})
+            return
         name = result.get("name") or item.get("name") or Path(item.get("path", "theme")).name.split(".")[0]
         # A theme's own @author names who made it; a repository can collect other people's themes.
         declared = re.sub(r"\s+", " ", result.get("author") or "").strip()
@@ -506,7 +550,9 @@ def main() -> None:
                 for mode in ("dark", "light")
             },
         }
-        if item["native"] and not item.get("imports"):
+        if adapted:
+            entry["adapted"] = {"family": adapted[0], "generated_backgrounds": adapted[1]}
+        if item["native"] and not item.get("imports") and item["url"].lower().endswith(".theme.css"):
             # Made for Phoenix: link the author's own file so its element rules and updates stay theirs.
             entry["install"] = item["url"]
         else:
@@ -521,6 +567,13 @@ def main() -> None:
             entry["install"] = f"{base_url}t/{file_name}"
             entry["download"] = f"t/{file_name}"
         entries.append(entry)
+
+    for item, path in prepared:
+        add_entry(item, path, results.get(str(path)))
+    adapted_results = evaluate([r[1] for r in retry]) if retry else {}
+    for item, path, family, generated, original_path, original_result in retry:
+        add_entry(item, path, adapted_results.get(str(path)), (family, generated), (original_path, original_result))
+    log(f"adapted {sum(1 for e in entries if e.get('adapted'))} themes from their own color variables")
 
     # Copies of one theme (re-uploads, the same file in two repositories)
     # resolve to the same colors: keep the most popular.
@@ -548,6 +601,7 @@ def main() -> None:
         "checked": len(prepared),
         "themes": entries,
     }
+    (work / "rejected.json").write_text(json.dumps(rejected, indent=1))
     (out / "data").mkdir(parents=True, exist_ok=True)
     (out / "data/themes.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     full = sum(e["grade"] == "full" for e in entries)
