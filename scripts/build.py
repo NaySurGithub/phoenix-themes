@@ -21,6 +21,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -217,8 +218,15 @@ class GitHub:
         return [item["full_name"] for item in data.get("items", [])][:limit]
 
     def search_code(self, query: str) -> list[tuple[str, str]]:
+        # Code search allows a few calls a minute and often refuses Actions'
+        # token; the repositories it finds are also listed in sources.json.
         url = "https://api.github.com/search/code?" + urllib.parse.urlencode({"q": query, "per_page": 100})
-        data = self.fetcher.json(url, github_api=True) or {}
+        data = self.fetcher.json(url, github_api=True)
+        if data is None:
+            time.sleep(65)
+            self.fetcher.cache.pop(url, None)
+            data = self.fetcher.json(url, github_api=True)
+        data = data or {}
         return [(item["repository"]["full_name"], item["path"]) for item in data.get("items", [])]
 
 

@@ -1,6 +1,7 @@
 {
   "repos": [
     "acasamit/ultracord",
+    "Ardet696/Phoenix_OmarchyTheme",
     "baihufox3210/noa-midnight-sunbird",
     "catppuccin/discord",
     "Comasss/ember",
@@ -13,12 +14,14 @@
     "Plyxen/discord-rice",
     "refact0r/midnight-discord",
     "refact0r/system24",
+    "RequiDev/phoenix-bundle",
     "Rusty-Discord/Rusty",
     "socram03/venix",
     "Vaporjawn/better-discord-themes",
-    "wont-stream/wont-stream.github.io"
+    "wont-stream/wont-stream.github.io",
+    "xfcasio/amadeus"
   ],
-  "files_per_repo": 40,
+  "files_per_repo": 150,
   "repo_searches": [
     "topic:discord-theme",
     "topic:betterdiscord-theme",
@@ -38,7 +41,8 @@
     "^SpacingBat3/WebCord$",
     "^Milkshiift/GoofCord$",
     "^Vendicated/",
-    "discord-resources"
+    "discord-resources",
+    "^Phoenix-rat/"
   ],
   "exclude_files": [],
   "exclude_paths": [
