@@ -24,11 +24,19 @@
   "files_per_repo": 150,
   "repo_searches": [
     "topic:discord-theme",
+    "topic:discord-themes",
     "topic:betterdiscord-theme",
+    "topic:betterdiscord-themes",
     "topic:vencord-theme",
-    "topic:discord-phoenix"
+    "topic:vencord-themes",
+    "topic:discord-css",
+    "topic:discord-phoenix",
+    "topic:sunbird",
+    "topic:betterdiscord theme",
+    "topic:vencord theme",
+    "discord theme in:name,description"
   ],
-  "repos_per_search": 40,
+  "repos_per_search": 1000,
   "code_searches": [
     "sunbird filename:.theme.css",
     "phoenix filename:.theme.css"
@@ -49,5 +57,6 @@
     "(^|/)tests?/",
     "fixtures?/",
     "\\.tmpl$"
-  ]
+  ],
+  "files_per_found_repo": 10
 }

@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -97,6 +98,7 @@ class Fetcher:
     def __init__(self, token: str | None) -> None:
         self.token = token
         self.cache: dict[str, str | None] = {}
+        self.last_status: int | None = None
 
     def get(self, url: str, *, github_api: bool = False) -> str | None:
         if url in self.cache:
@@ -112,7 +114,12 @@ class Fetcher:
             request = urllib.request.Request(safe_url, headers=headers)
             with urllib.request.urlopen(request, timeout=25) as response:
                 body = response.read(MAX_BYTES).decode("utf-8", "replace")
+            self.last_status = 200
+        except urllib.error.HTTPError as err:
+            self.last_status = err.code
+            log(f"  fetch failed: {url} ({err})")
         except (OSError, ValueError, http.client.HTTPException) as err:
+            self.last_status = None
             log(f"  fetch failed: {url} ({err})")
         self.cache[url] = body
         return body
@@ -184,9 +191,28 @@ def collect_betterdiscord(fetcher: Fetcher) -> list[dict]:
 
 
 class GitHub:
-    def __init__(self, fetcher: Fetcher) -> None:
+    """Repository search and theme file listing, with a cache of each
+    repository's theme files keyed by its last push, so a daily run only
+    lists the repositories that changed (Actions' token allows 1000 calls an hour)."""
+
+    def __init__(self, fetcher: Fetcher, cache_path: Path | None) -> None:
         self.fetcher = fetcher
         self.repos: dict[str, dict | None] = {}
+        self.cache_path = cache_path
+        self.cache: dict[str, dict] = {}
+        if cache_path and cache_path.exists():
+            try:
+                self.cache = json.loads(cache_path.read_text())
+            except json.JSONDecodeError:
+                self.cache = {}
+        self.limited = False
+        self.listed = 0
+        self.reused = 0
+
+    def save(self) -> None:
+        if self.cache_path:
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+            self.cache_path.write_text(json.dumps(self.cache, separators=(",", ":")))
 
     def repo(self, name: str) -> dict | None:
         if name not in self.repos:
@@ -195,27 +221,52 @@ class GitHub:
 
     def theme_files(self, name: str, limit: int) -> list[str]:
         repo = self.repo(name)
-        if not repo:
+        if not repo or repo.get("fork") or repo.get("archived"):
             return []
-        tree = self.fetcher.json(
-            f"https://api.github.com/repos/{name}/git/trees/{repo['default_branch']}?recursive=1",
-            github_api=True,
-        )
-        paths = [
-            item["path"]
-            for item in (tree or {}).get("tree", [])
-            if item.get("type") == "blob" and item["path"].lower().endswith(".theme.css")
-        ]
+        cached = self.cache.get(name)
+        if cached and cached.get("pushed_at") == repo.get("pushed_at"):
+            self.reused += 1
+            paths = cached["paths"]
+        elif self.limited:
+            # Out of API calls: use what an earlier run saw, the rest waits for tomorrow.
+            paths = cached["paths"] if cached else []
+        else:
+            url = f"https://api.github.com/repos/{name}/git/trees/{urllib.parse.quote(repo['default_branch'])}?recursive=1"
+            tree = self.fetcher.json(url, github_api=True)
+            if tree is None:
+                if self.fetcher.last_status in (403, 429):
+                    self.limited = True
+                    log("  GitHub API limit reached; uncached repositories wait for the next run")
+                return cached["paths"] if cached else []
+            self.listed += 1
+            paths = [
+                item["path"]
+                for item in tree.get("tree", [])
+                if item.get("type") == "blob" and item["path"].lower().endswith(".theme.css")
+            ]
+            self.cache[name] = {"pushed_at": repo.get("pushed_at"), "paths": paths}
         # Phoenix builds first, then the shallowest files, which are the main themes.
-        paths.sort(key=lambda p: (not NATIVE_HINT.search(p), p.count("/"), len(p)))
-        return paths[:limit]
+        return sorted(paths, key=lambda p: (not NATIVE_HINT.search(p), p.count("/"), len(p)))[:limit]
 
     def search_repos(self, query: str, limit: int) -> list[str]:
-        url = "https://api.github.com/search/repositories?" + urllib.parse.urlencode(
-            {"q": query, "sort": "stars", "per_page": min(limit, 100)}
-        )
-        data = self.fetcher.json(url, github_api=True) or {}
-        return [item["full_name"] for item in data.get("items", [])][:limit]
+        names: list[str] = []
+        for page in range(1, 11):
+            url = "https://api.github.com/search/repositories?" + urllib.parse.urlencode(
+                {"q": query, "sort": "stars", "per_page": 100, "page": page}
+            )
+            data = self.fetcher.json(url, github_api=True)
+            if data is None and self.fetcher.last_status in (403, 429):
+                time.sleep(65)
+                self.fetcher.cache.pop(url, None)
+                data = self.fetcher.json(url, github_api=True)
+            items = (data or {}).get("items", [])
+            for item in items:
+                # A search result already holds the repository's details.
+                self.repos[item["full_name"]] = item
+                names.append(item["full_name"])
+            if len(items) < 100 or len(names) >= limit:
+                break
+        return names[:limit]
 
     def search_code(self, query: str) -> list[tuple[str, str]]:
         # Code search allows a few calls a minute and often refuses Actions'
@@ -230,8 +281,8 @@ class GitHub:
         return [(item["repository"]["full_name"], item["path"]) for item in data.get("items", [])]
 
 
-def collect_github(fetcher: Fetcher, sources: dict) -> list[dict]:
-    gh = GitHub(fetcher)
+def collect_github(fetcher: Fetcher, sources: dict, cache_path: Path | None) -> list[dict]:
+    gh = GitHub(fetcher, cache_path)
     excluded = [re.compile(p, re.IGNORECASE) for p in sources.get("exclude_repos", [])]
     excluded_paths = [re.compile(p, re.IGNORECASE) for p in sources.get("exclude_paths", [])]
     wanted: dict[tuple[str, str], None] = {}
@@ -240,17 +291,24 @@ def collect_github(fetcher: Fetcher, sources: dict) -> list[dict]:
         return not any(p.search(repo) for p in excluded)
 
     for repo in sources.get("repos", []):
-        for path in gh.theme_files(repo, sources.get("files_per_repo", 40)):
+        for path in gh.theme_files(repo, sources.get("files_per_repo", 150)):
             wanted[(repo, path)] = None
+
+    found: dict[str, None] = {}
     for query in sources.get("repo_searches", []):
-        for repo in gh.search_repos(query, sources.get("repos_per_search", 40)):
+        for repo in gh.search_repos(query, sources.get("repos_per_search", 1000)):
             if allowed(repo):
-                for path in gh.theme_files(repo, 2):
-                    wanted[(repo, path)] = None
+                found[repo] = None
+    # Most starred first, so an API limit leaves out the least known repositories.
+    for repo in sorted(found, key=lambda r: -((gh.repos.get(r) or {}).get("stargazers_count") or 0)):
+        for path in gh.theme_files(repo, sources.get("files_per_found_repo", 10)):
+            wanted[(repo, path)] = None
+
     for query in sources.get("code_searches", []):
         for repo, path in gh.search_code(query):
             if allowed(repo) and path.lower().endswith(".theme.css"):
                 wanted[(repo, path)] = None
+    gh.save()
 
     out = []
     for repo_name, path in wanted:
@@ -271,7 +329,10 @@ def collect_github(fetcher: Fetcher, sources: dict) -> list[dict]:
                 "license": (repo.get("license") or {}).get("spdx_id"),
             }
         )
-    log(f"GitHub: {len(out)} theme files")
+    log(
+        f"GitHub: {len(found)} repositories found by search, {gh.listed} listed, "
+        f"{gh.reused} unchanged since the last run, {len(out)} theme files"
+    )
     return out
 
 
@@ -340,6 +401,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default=str(ROOT / "site"), help="the site directory to write into")
     parser.add_argument("--base-url", default="https://naysurgithub.github.io/phoenix-themes/")
+    parser.add_argument("--cache", default=str(ROOT / ".cache/github.json"), help="where to keep the repository file lists between runs")
     args = parser.parse_args()
 
     if not EVALTOOL.exists():
@@ -350,7 +412,7 @@ def main() -> None:
     sources = json.loads(SOURCES.read_text())
     fetcher = Fetcher(os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
 
-    candidates = collect_betterdiscord(fetcher) + collect_github(fetcher, sources)
+    candidates = collect_betterdiscord(fetcher) + collect_github(fetcher, sources, Path(args.cache))
     blocked = {source_key(u) for u in sources.get("exclude_files", [])}
     seen: dict[str, dict] = {}
     for item in candidates:
@@ -407,7 +469,12 @@ def main() -> None:
         if best < PARTIAL_AT:
             continue
         name = result.get("name") or item.get("name") or Path(item.get("path", "theme")).name.split(".")[0]
-        author = item.get("author") or result.get("author") or "unknown"
+        # A theme's own @author names who made it; a repository can collect other people's themes.
+        declared = re.sub(r"\s+", " ", result.get("author") or "").strip()
+        if item["origin"] == "github" and declared and len(declared) <= 60:
+            author = declared
+        else:
+            author = item.get("author") or declared or "unknown"
         if item["origin"] == "betterdiscord":
             name = item["name"]
         entry_id = slugify(f"{name}-{author}")
@@ -455,14 +522,17 @@ def main() -> None:
             entry["download"] = f"t/{file_name}"
         entries.append(entry)
 
-    # Copies of one theme (forks re-uploaded, the same file in two repositories)
-    # share a name and colors: keep the most popular.
+    # Copies of one theme (re-uploads, the same file in two repositories)
+    # resolve to the same colors: keep the most popular.
     def popularity(entry: dict) -> int:
         return entry["downloads"] + entry["stars"] * 400
 
-    unique: dict[tuple[str, str], dict] = {}
+    unique: dict[str, dict] = {}
     for entry in entries:
-        key = (slugify(entry["name"]), json.dumps(entry["preview"], sort_keys=True))
+        key = json.dumps(entry["preview"], sort_keys=True)
+        if entry["native"]:
+            # Phoenix themes sharing colors can still differ in shader and layout rules.
+            key += entry["name"].lower()
         kept = unique.get(key)
         if kept is None or (entry["native"], popularity(entry)) > (kept["native"], popularity(kept)):
             unique[key] = entry
