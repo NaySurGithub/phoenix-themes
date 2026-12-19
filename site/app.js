@@ -101,11 +101,11 @@ const PREVIEW = `
   <nav class="d-rail">
     <span class="srv home">${ic("chat")}<em>12</em></span>
     <hr>
-    <span class="srv" style="--c:#e8572a">PT</span>
-    <span class="srv sel" style="--c:#3f6ad8">GD</span>
-    <span class="srv" style="--c:#2f9e6b">AR<em>3</em></span>
-    <span class="srv" style="--c:#9b59b6">LO</span>
-    <span class="srv" style="--c:#d4a017">MC</span>
+    <span class="srv" style="--c:#c2410c">PT</span>
+    <span class="srv sel" style="--c:#3157c4">GD</span>
+    <span class="srv" style="--c:#1d7a4f">AR<em>3</em></span>
+    <span class="srv" style="--c:#7a3d9e">LO</span>
+    <span class="srv" style="--c:#8a5f00">MC</span>
     <span class="srv add">${ic("plus")}</span>
   </nav>
   <aside class="d-side">
@@ -120,31 +120,38 @@ const PREVIEW = `
       <div class="ch">${ic("voice")}Lounge</div>
     </div>
     <footer class="d-user">
-      ${av("Y", "#e8572a")}<span class="u"><b>you</b><small>Online</small></span>
+      ${av("Y", "#c2410c")}<span class="u"><b>you</b><small>Online</small></span>
       <span class="d-tools">${ic("mic")}${ic("head")}${ic("gear")}</span>
     </footer>
   </aside>
   <section class="d-chat">
     <header>${ic("hash")}<b>general</b><span class="d-hi">${ic("thread")}${ic("bell")}${ic("pin")}${ic("people")}</span><span class="d-search">Search Phoenix Themes ${ic("search", "sm")}</span></header>
     <div class="d-msgs">
-      <div class="msg">${av("M", "#2f9e6b")}<div><p class="h"><b style="color:#43b581">mira</b><time>Yesterday at 8:35 PM</time></p><p>has anyone tried the new themes on Phoenix?</p><p>the native client is so much faster</p></div></div>
-      <div class="msg mention"><span class="reply"><i></i>${av("M", "#2f9e6b")}<b style="color:#43b581">mira</b> has anyone tried the new themes on Phoenix?</span>${av("K", "#3f6ad8")}<div><p class="h"><b>kai</b><time>Yesterday at 8:36 PM</time></p><p><span class="at">@you</span> this one looks great in dark mode</p></div></div>
-      <div class="msg">${av("Y", "#e8572a")}<div><p class="h"><b class="me">you</b><time>Yesterday at 8:38 PM</time></p><p>installing it now, the link is <a>naysurgithub.github.io/phoenix-themes</a></p></div></div>
+      <div class="msg">${av("M", "#1d7a4f")}<div><p class="h"><b style="color:#43b581">mira</b><time>Yesterday at 8:35 PM</time></p><p>has anyone tried the new themes on Phoenix?</p><p>the native client is so much faster</p></div></div>
+      <div class="msg mention"><span class="reply"><i></i>${av("M", "#1d7a4f")}<b style="color:#43b581">mira</b> has anyone tried the new themes on Phoenix?</span>${av("K", "#3157c4")}<div><p class="h"><b>kai</b><time>Yesterday at 8:36 PM</time></p><p><span class="at">@you</span> this one looks great in dark mode</p></div></div>
+      <div class="msg">${av("Y", "#c2410c")}<div><p class="h"><b class="me">you</b><time>Yesterday at 8:38 PM</time></p><p>installing it now, the link is <a>naysurgithub.github.io/phoenix-themes</a></p></div></div>
       <div class="d-new"><span>December 19, 2026</span><em>NEW</em></div>
-      <div class="msg">${av("L", "#9b59b6")}<div><p class="h"><b style="color:#f0b232">lou</b><time>12:37 AM</time></p><p>the shader ones are wild 🔥</p></div></div>
+      <div class="msg">${av("L", "#7a3d9e")}<div><p class="h"><b style="color:#f0b232">lou</b><time>12:37 AM</time></p><p>the shader ones are wild 🔥</p></div></div>
     </div>
     <div class="d-input">${ic("plus")}<span>Message #general</span><span class="d-ii">${ic("gift")}${ic("gif")}${ic("smile")}</span></div>
   </section>
   <aside class="d-members">
-    <h6>Online — 3</h6>
-    <div class="mem">${av("M", "#2f9e6b")}<b style="color:#43b581">mira</b></div>
-    <div class="mem">${av("K", "#3f6ad8")}<span><b>kai</b><small>Playing a game</small></span></div>
-    <div class="mem">${av("Y", "#e8572a")}<b>you</b></div>
-    <h6>Offline — 2</h6>
-    <div class="mem off">${av("L", "#9b59b6")}<b>lou</b></div>
-    <div class="mem off">${av("S", "#d4a017")}<b>sam</b></div>
+    <div class="grp">Online · 3</div>
+    <div class="mem">${av("M", "#1d7a4f")}<b style="color:#43b581">mira</b></div>
+    <div class="mem">${av("K", "#3157c4")}<span><b>kai</b><small>Playing a game</small></span></div>
+    <div class="mem">${av("Y", "#c2410c")}<b>you</b></div>
+    <div class="grp">Offline · 2</div>
+    <div class="mem off">${av("L", "#7a3d9e")}<b>lou</b></div>
+    <div class="mem off">${av("S", "#8a5f00")}<b>sam</b></div>
   </aside>
 </div>`;
+
+function stat(icon, value, title) {
+  const node = el("span", { title });
+  node.innerHTML = `<svg class="ic-inline" aria-hidden="true"><use href="#i-${icon}"/></svg>`;
+  node.append(document.createTextNode(value));
+  return node;
+}
 
 function el(tag, attrs = {}, text) {
   const node = document.createElement(tag);
@@ -157,11 +164,11 @@ function card(theme) {
   const mode = theme.modes.includes(state.mode) ? state.mode : theme.modes[0];
   const root = el("article", { class: "card" });
 
-  const pv = el("button", { class: "pv", type: "button", "aria-label": `Open a larger preview of ${theme.name} in Phoenix, ${mode} mode` });
+  const pv = el("button", { class: "pv", type: "button", "aria-expanded": "false", "aria-label": `${theme.name} in Phoenix, ${mode} mode. Show larger` });
   const drawing = el("div", { class: "pvx", style: previewStyle(theme, mode), "aria-hidden": "true" });
   drawing.innerHTML = PREVIEW;
   pv.append(drawing);
-  pv.addEventListener("click", () => openPreview(theme, mode));
+  pv.addEventListener("click", () => toggleOpen(root, pv));
   root.append(pv);
 
   const body = el("div", { class: "card-body" });
@@ -171,7 +178,7 @@ function card(theme) {
   if (theme.native) badges.append(el("span", { class: "badge native" }, "Made for Phoenix"));
   badges.append(
     theme.grade === "full"
-      ? el("span", { class: "badge full" }, "Full palette")
+      ? el("span", { class: "badge" }, "Full palette")
       : el("span", { class: "badge", title: "Recolors part of the window; the rest keeps Phoenix's colors" }, `Partial · ${Math.max(theme.coverage.dark, theme.coverage.light)}/${theme.core} key colors`)
   );
   if (theme.adapted) {
@@ -189,14 +196,14 @@ function card(theme) {
   if (theme.description) body.append(el("p", { class: "desc" }, theme.description));
 
   const meta = el("div", { class: "meta" });
-  if (theme.downloads) meta.append(el("span", { title: "Downloads on the BetterDiscord store" }, `↓ ${number.format(theme.downloads)}`));
-  if (theme.stars) meta.append(el("span", { title: "Stars on GitHub" }, `★ ${number.format(theme.stars)}`));
+  if (theme.downloads) meta.append(stat("dl", number.format(theme.downloads), "Downloads on the BetterDiscord store"));
+  if (theme.stars) meta.append(stat("star", number.format(theme.stars), "Stars on GitHub"));
   meta.append(el("span", {}, theme.origin === "betterdiscord" ? "BetterDiscord store" : "GitHub"));
   body.append(meta);
 
   const actions = el("div", { class: "actions" });
   const copy = el("button", { class: "btn primary", type: "button" }, "Copy link");
-  copy.addEventListener("click", () => copyLink(theme));
+  copy.addEventListener("click", () => copyLink(theme, copy));
   actions.append(copy);
   if (theme.download) actions.append(el("a", { class: "btn", href: theme.download, download: `${theme.id}.theme.css` }, "Download"));
   actions.append(el("a", { class: "btn", href: theme.page, rel: "noopener" }, "Source"));
@@ -215,9 +222,14 @@ function toast(message) {
   toastTimer = setTimeout(() => node.classList.remove("show"), 3600);
 }
 
-async function copyLink(theme) {
+async function copyLink(theme, button) {
   try {
     await navigator.clipboard.writeText(theme.install);
+    if (button) {
+      button.textContent = "Copied";
+      button.classList.add("done");
+      setTimeout(() => { button.textContent = "Copy link"; button.classList.remove("done"); }, 2200);
+    }
     toast(`Link copied. In Sunbird → Themes, click Install from URL and paste it.`);
   } catch {
     window.prompt("Copy this link, then paste it in Sunbird → Themes → Install from URL:", theme.install);
@@ -250,6 +262,11 @@ function render() {
   showMore();
   $("count").textContent = `${list.length} ${list.length === 1 ? "theme" : "themes"}`;
   $("empty").hidden = list.length > 0;
+  if (!list.length) {
+    $("empty-text").textContent = state.q.trim()
+      ? `No theme matches “${state.q.trim()}” with these filters.`
+      : "No theme matches these filters.";
+  }
 }
 
 // Cards are added a page at a time as the visitor scrolls.
@@ -264,20 +281,23 @@ function showMore() {
 
 // The drawing is laid out at 1000px wide; each preview scales it to its own width.
 function fitPreviews(root = document) {
-  const first = root.querySelector(".pv");
+  const first = root.querySelector(".card:not(.open):not(.skeleton) .pv");
   if (first) document.documentElement.style.setProperty("--pv-scale", String(first.clientWidth / 1000));
 }
 
-function openPreview(theme, mode) {
-  const dialog = $("viewer");
-  const drawing = el("div", { class: "pvx", style: previewStyle(theme, mode) });
-  drawing.innerHTML = PREVIEW;
-  $("viewer-frame").replaceChildren(drawing);
-  $("viewer-title").textContent = `${theme.name} · ${mode === "dark" ? "Dark" : "Light"}`;
-  $("viewer-copy").onclick = () => copyLink(theme);
-  dialog.showModal();
-  const frame = $("viewer-frame");
-  frame.style.setProperty("--pv-scale", String(frame.clientWidth / 1000));
+// Opening a card spans it across the grid and draws its preview large, in place.
+function toggleOpen(card, pv) {
+  const open = !card.classList.contains("open");
+  document.querySelectorAll(".card.open").forEach((c) => {
+    c.classList.remove("open");
+    c.querySelector(".pv").style.removeProperty("--pv-scale");
+    c.querySelector(".pv").setAttribute("aria-expanded", "false");
+  });
+  if (!open) return;
+  card.classList.add("open");
+  pv.setAttribute("aria-expanded", "true");
+  pv.style.setProperty("--pv-scale", String(pv.clientWidth / 1000));
+  card.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
 
 function bindSegment(attr, key) {
@@ -288,6 +308,24 @@ function bindSegment(attr, key) {
       render();
     });
   });
+}
+
+function resetFilters() {
+  Object.assign(state, { kind: "all", full: false, q: "" });
+  $("q").value = "";
+  $("full").checked = false;
+  document.querySelectorAll("[data-kind]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.kind === "all")));
+  render();
+}
+
+// Placeholder cards while the catalog loads.
+function showSkeletons() {
+  const shell = `<div class="pv"></div><div class="card-body"><div class="line title"></div><div class="line short"></div><div class="line"></div></div>`;
+  $("grid").replaceChildren(...Array.from({ length: 6 }, () => {
+    const node = el("div", { class: "card skeleton", "aria-hidden": "true" });
+    node.innerHTML = shell;
+    return node;
+  }));
 }
 
 // Links can open a filtered view: ?kind=native|converted&mode=light&q=nord
@@ -312,8 +350,8 @@ async function main() {
   }, { rootMargin: "800px" }).observe($("more"));
   $("more").addEventListener("click", showMore);
   new ResizeObserver(() => fitPreviews()).observe($("grid"));
-  $("viewer-close").addEventListener("click", () => $("viewer").close());
-  $("viewer").addEventListener("click", (e) => { if (e.target === $("viewer")) $("viewer").close(); });
+  $("reset").addEventListener("click", resetFilters);
+  $("retry").addEventListener("click", () => location.reload());
   $("sort").addEventListener("change", (e) => { state.sort = e.target.value; render(); });
   let timer;
   $("q").addEventListener("input", (e) => {
@@ -321,6 +359,7 @@ async function main() {
     timer = setTimeout(() => { state.q = e.target.value; render(); }, 120);
   });
 
+  showSkeletons();
   try {
     const data = window.__THEMES__ || (await (await fetch("data/themes.json", { cache: "no-cache" })).json());
     state.themes = data.themes;
@@ -331,7 +370,9 @@ async function main() {
     $("updated").textContent = `Last rebuilt ${when.toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}.`;
     render();
   } catch (err) {
-    $("stats").textContent = "The theme list could not be loaded. Try reloading the page.";
+    $("grid").replaceChildren();
+    $("stats").textContent = "";
+    $("error").hidden = false;
     console.error(err);
   }
 }

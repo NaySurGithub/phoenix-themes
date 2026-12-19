@@ -18,7 +18,7 @@
         <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3c1.2 4.3 5.6 6.4 6.8 11 .7 2.6.1 5-1.3 6.7.3-2.2-.6-4-2.1-5 .2 3-1.6 5.3-3.4 6.4.6-1.7.3-3.6-1.1-4.9-.9 2.4-3.6 3.4-3.6 6.5 0 1.4.5 2.7 1.4 3.6C8.3 26.6 5.7 23.4 5.7 19.4c0-4.6 3.3-6.6 4.6-9.9.6 1.6.4 3.1-.3 4.6C13.6 12 15.9 8.2 16 3Z"/></svg>
         <span>Phoenix Themes</span>
       </div>
-      <h1>Discord themes for <em>Phoenix</em>.</h1>
+      <h1>Discord themes for Phoenix</h1>
       <p class="lede">Every theme here is read with Sunbird's own theme parser, so the preview shows the colors Discord Phoenix will really get. Themes made for Phoenix come first; classic BetterDiscord and Vencord themes are converted to the colors Phoenix understands.</p>
       <p class="stats" id="stats">Loading themes…</p>
       <ol class="steps">
@@ -57,7 +57,14 @@
     <p class="count" id="count" aria-live="polite"></p>
     <div class="grid" id="grid"></div>
     <button type="button" class="btn more" id="more" hidden>Show more themes</button>
-    <p class="empty" id="empty" hidden>No theme matches. Try another search or filter.</p>
+    <div class="state" id="empty" hidden>
+      <p id="empty-text">No theme matches.</p>
+      <button type="button" class="btn" id="reset">Clear search and filters</button>
+    </div>
+    <div class="state" id="error" hidden>
+      <p><b>The theme list didn't load.</b> Check your connection, then try again.</p>
+      <button type="button" class="btn" id="retry">Try again</button>
+    </div>
   </main>
 
   <footer class="wrap foot">
@@ -66,19 +73,11 @@
     <p class="updated" id="updated"></p>
   </footer>
 
-  <dialog class="viewer" id="viewer" aria-labelledby="viewer-title">
-    <div class="viewer-bar">
-      <h2 id="viewer-title"></h2>
-      <button type="button" class="btn primary" id="viewer-copy">Copy link</button>
-      <button type="button" class="btn" id="viewer-close" aria-label="Close">Close</button>
-    </div>
-    <div class="viewer-frame" id="viewer-frame"></div>
-    <p class="viewer-note">A drawing of Discord Phoenix in this theme's colors. Names and messages are made up.</p>
-  </dialog>
-
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></symbol>
     <symbol id="i-hash" viewBox="0 0 24 24"><path d="M10 3 8 21M16 3l-2 18M4 8.5h16M3.5 15.5h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></symbol>
     <symbol id="i-voice" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15 9.5a4 4 0 0 1 0 5M17.5 7a7.5 7.5 0 0 1 0 10" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
     <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3" fill="currentColor"/><path d="M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
